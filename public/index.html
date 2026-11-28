@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clearway Flight Planner</title>
+<meta name="description" content="Plan your flight: airport crowd and security estimates, curb-to-gate times, parking availability, travel checklist and a live trip dashboard.">
+<meta name="theme-color" content="#1557ff">
+<meta property="og:title" content="Clearway Flight Planner">
+<meta property="og:description" content="Know when to leave, how busy the airport will be, and where to park.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, confident airport wayfinding — tells you when to leave, nothing more
+   IDEA: a boarding pass + departures signage; your next flight is the pass on the sky-blue band
+   PICTURE: the live boarding pass with route arc, countdown stub and status pill; hourly crowd bars elsewhere
+   COLOUR and TYPE: sky blue field, white, signal coral accent; Barlow Condensed signage numerals + Barlow
+   LAYOUT: blue band (nav + hero) full width, then white working panels in a 12-col grid; stacks under 600px */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0f1c);--ink:light-dark(#0c1424,#eef2ff);--mut:light-dark(#566176,#9aa6c2);
+--line:light-dark(#e2e6ee,#1f2944);--card:light-dark(#ffffff,#111a2e);--soft:light-dark(#f2f4f9,#0f172a);
+--blue:light-dark(#1557ff,#2f6bff);--blue2:light-dark(#0f44cc,#1d4fd6);--coral:light-dark(#ff5a36,#ff6b4a);
+--amber:light-dark(#d98300,#ffb020);--red:light-dark(#d91f3a,#ff4d64);--ok:light-dark(#1557ff,#6d9bff);
+--pass:light-dark(#ffffff,#141e36);--passink:light-dark(#0c1424,#eef2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:26px}h3{font-size:19px}
+.band{padding:clamp(24px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.sky{background:linear-gradient(180deg,var(--blue) 0%,var(--blue2) 100%);color:#fff}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px max(5vw,16px) 0}
+.brand{display:flex;align-items:center;gap:10px;font:700 24px "Barlow Condensed",sans-serif;color:#fff;text-decoration:none}
+.brand svg{width:30px;height:30px}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+nav.tabs a{color:#fff;text-decoration:none;font-weight:600;padding:10px 14px;border-radius:10px;opacity:.82;min-height:44px;display:flex;align-items:center}
+nav.tabs a:hover{opacity:1;background:rgba(255,255,255,.12)}
+nav.tabs a[aria-current=page]{opacity:1;background:#fff;color:var(--blue2)}
+.sync{font-size:13px;opacity:.85;display:flex;align-items:center;gap:6px;width:100%;justify-content:flex-end;margin-top:-4px}
+.sync i{width:8px;height:8px;border-radius:50%;background:#9fffc9;display:inline-block}
+.sync.dev i{background:#ffd38a}
+.hero{padding:clamp(20px,3vw,40px) max(5vw,16px) clamp(28px,4vw,56px)}
+.hero p{max-width:62ch;opacity:.9;margin:8px 0 0}
+.view{display:none}.view.on{display:block}
+/* boarding pass */
+.pass{display:grid;grid-template-columns:minmax(0,1fr) 290px;background:var(--pass);color:var(--passink);border-radius:22px;box-shadow:0 30px 60px -28px rgba(0,0,30,.55);overflow:hidden;margin-top:18px}
+.pmain{padding:26px 28px 22px}
+.pstub{padding:26px 24px;border-left:2px dashed var(--line);position:relative;background:var(--soft);display:grid;gap:14px;align-content:start}
+.pstub::before,.pstub::after{content:"";position:absolute;left:-14px;width:26px;height:26px;border-radius:50%;background:var(--blue2)}
+.pstub::before{top:-13px}.pstub::after{bottom:-13px}
+.prow{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.air{font-weight:600;color:var(--mut)}
+.route{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;margin:14px 0 8px}
+.route b{display:block;font:700 clamp(48px,8vw,84px)/.95 "Barlow Condensed",sans-serif;letter-spacing:.01em}
+.route small{display:block;color:var(--mut);font-size:15px}
+.route .to{text-align:right}
+.arc{height:70px;width:100%}
+.pgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:10px}
+.pgrid div span,.kv span{display:block;font-size:13px;color:var(--mut)}
+.pgrid div b{font:700 22px "Barlow Condensed",sans-serif;white-space:nowrap}
+.stubk span{display:block;font-size:13px;color:var(--mut)}
+.stubk b{font:700 34px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.stubk.big b{font-size:44px;color:var(--coral)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;padding:5px 12px;border-radius:999px;white-space:nowrap}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.s-sched{background:light-dark(#e8eefc,#1b2747);color:var(--blue)}
+.s-ok{background:light-dark(#e3ecff,#1a2a55);color:var(--ok)}
+.s-warn{background:light-dark(#fff1dc,#3a2a0c);color:var(--amber)}
+.s-urgent{background:light-dark(#ffe6e0,#3d1712);color:var(--coral)}
+.s-air{background:var(--blue);color:#fff}
+.s-done{background:var(--soft);color:var(--mut)}
+.prog{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--coral);border-radius:9px}
+.note{font-size:13px;color:var(--mut)}
+.sky .note{color:rgba(255,255,255,.8)}
+/* layout */
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card h3{margin-bottom:12px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.head h3{margin:0}
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:20px}
+label.f{display:grid;gap:4px;font-size:13px;font-weight:600}
+.sky label.f{color:rgba(255,255,255,.9)}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sky input,.sky select{border-color:transparent}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;cursor:pointer;user-select:none}
+.tog input{width:20px;height:20px;min-height:0;accent-color:var(--coral)}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border-radius:10px;border:0;cursor:pointer}
+.btn{background:var(--coral);color:#fff}
+.btn2{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.btnw{background:#fff;color:var(--blue2)}
+.link{background:none;color:var(--blue);padding:6px 8px;min-height:36px}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.stat{background:rgba(255,255,255,.1);border-radius:14px;padding:14px 16px}
+.stat span{display:block;font-size:13px;opacity:.85}
+.stat b{font:700 clamp(30px,4vw,44px)/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.stat small{display:block;font-size:13px;opacity:.85;margin-top:4px}
+.card .stat{background:var(--soft)}
+/* bars */
+.bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:180px;margin-top:8px}
+.bars div{border-radius:5px 5px 2px 2px;background:var(--blue);opacity:.35;position:relative;min-height:3px}
+.bars div.now{opacity:1;background:var(--coral)}
+.bars div.pick{opacity:1}
+.bx{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));font-size:13px;color:var(--mut);margin-top:6px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* meters & lists */
+.meter{height:10px;border-radius:9px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:9px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:86px 18px minmax(0,1fr);gap:10px;align-items:start;padding:7px 0}
+.tl time{font:700 18px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.tl .dot{width:14px;height:14px;border-radius:50%;border:3px solid var(--blue);margin-top:4px;background:var(--card)}
+.tl li.past .dot{background:var(--blue)}
+.tl li.past{color:var(--mut)}
+.tl li.next .dot{border-color:var(--coral);background:var(--coral)}
+.tl li.next b{color:var(--coral)}
+.lot{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
+.lot:last-child{border-bottom:0}
+.lot .price{text-align:right}
+.lot .price b{font:700 28px "Barlow Condensed",sans-serif;white-space:nowrap}
+.tag{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.t-open{background:light-dark(#e3ecff,#1a2a55);color:var(--ok)}
+.t-limited{background:light-dark(#fff1dc,#3a2a0c);color:var(--amber)}
+.t-full{background:light-dark(#ffe3e7,#3d1219);color:var(--red)}
+.t-closed{background:var(--soft);color:var(--mut)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.ap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:left;font-weight:400;color:var(--ink);display:grid;gap:2px}
+.ap b{font:700 30px/1 "Barlow Condensed",sans-serif}
+.ap span{color:var(--mut);font-size:14px}
+.ap[aria-pressed=true]{border-color:var(--coral);box-shadow:0 0 0 2px var(--coral) inset}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.kv b{font-weight:600}
+.chk{list-style:none;margin:0;padding:0}
+.chk li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.chk li label{display:flex;gap:12px;align-items:center;flex:1;min-height:36px;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--coral);flex:none}
+.chk li.done label span{text-decoration:line-through;color:var(--mut)}
+.chk .x{background:none;color:var(--mut);padding:4px 10px;min-height:36px;font-size:20px;line-height:1}
+.ring{width:96px;height:96px;flex:none}
+.flist{display:grid;gap:10px}
+.fl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.fl b{font:700 22px "Barlow Condensed",sans-serif}
+.fl .acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.empty{padding:28px;border:2px dashed rgba(255,255,255,.45);border-radius:22px;margin-top:18px;display:grid;gap:12px;justify-items:start}
+.empty b{font:700 40px/1 "Barlow Condensed",sans-serif}
+.rules{margin:0;padding-left:18px}.rules li{margin:4px 0}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(5,10,25,.55);display:none;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto;z-index:20}
+.ov.on{display:flex}
+.modal{background:var(--card);color:var(--ink);border-radius:18px;padding:24px;width:min(720px,100%);box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.fgrid .w2{grid-column:span 2}
+.fgrid input,.fgrid select{width:100%}
+.look{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:14px;padding:14px;background:var(--soft);border-radius:14px}
+.hst{grid-template-columns:repeat(3,minmax(0,1fr))!important;margin-bottom:12px}
+@media(max-width:600px){.hst{grid-template-columns:1fr!important}}
+.hrow{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 96px;gap:12px;align-items:center;margin:8px 0}
+@media(max-width:600px){.hrow{grid-template-columns:1fr 88px}.hrow .meter{grid-column:1/-1;order:3}}
+.err{color:var(--red);font-weight:600;font-size:14px;min-height:1.2em}
+.ai{white-space:pre-wrap}
+.scroll{overflow-x:auto}
+footer{padding:28px max(5vw,16px);color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
+@media(max-width:900px){.c4,.c5,.c6,.c7,.c8{grid-column:span 12}.pass{grid-template-columns:1fr}.pstub{border-left:0;border-top:2px dashed var(--line);grid-template-columns:repeat(3,minmax(0,1fr))}.pstub::before,.pstub::after{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){nav.tabs{margin-left:0;width:100%}nav.tabs a{padding:8px 10px;font-size:15px}.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.route{grid-template-columns:1fr 1fr}.arc{display:none}.pmain{padding:20px}.pstub{grid-template-columns:1fr 1fr}.fgrid{grid-template-columns:1fr 1fr}.fgrid .w2{grid-column:span 2}.lot{grid-template-columns:1fr auto}.lot .mid{grid-column:1/-1;order:3}.bars{height:140px}.kv{grid-template-columns:1fr}.tl li{grid-template-columns:72px 16px minmax(0,1fr)}table{font-size:13px}.hidesm{display:none}}
+@media(prefers-reduced-motion:no-preference){.plane{animation:fly 6s ease-in-out infinite alternate}@keyframes fly{from{offset-distance:8%}to{offset-distance:92%}}}
+</style>
+</head>
+<body>
+<div class="sky">
+  <header class="top">
+    <a class="brand" href="#dashboard"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff"/><path d="M7 18l18-7-5 11-3-4-5 3 1-4z" fill="#ff5a36"/></svg>Clearway</a>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#dashboard" data-v="dashboard">Dashboard</a>
+      <a href="#airports" data-v="airports">US airports</a>
+      <a href="#international" data-v="international">International</a>
+      <a href="#parking" data-v="parking">Parking</a>
+      <a href="#checklist" data-v="checklist">Checklist</a>
+    </nav>
+    <div class="sync dev" id="sync"><i></i><span>Saved on this device</span></div>
+  </header>
+
+  <section class="hero view" id="h-dashboard"><div class="wrap" id="heroDash"></div></section>
+
+  <section class="hero view" id="h-airports"><div class="wrap">
+    <h1 id="usTitle">Airport busyness</h1>
+    <p>Pick an airport, a day and the time you'd get there. Clearway estimates the crowd, the security line and how long it takes to get from the curb to your gate.</p>
+    <div class="controls">
+      <label class="f">Airport<select id="usAp"></select></label>
+      <label class="f">Date<input type="date" id="usDate"></label>
+      <label class="f">Arrival at airport<input type="time" id="usTime" step="900"></label>
+      <label class="tog"><input type="checkbox" id="usPre">TSA PreCheck</label>
+      <label class="tog"><input type="checkbox" id="usBag">Checking a bag</label>
+    </div>
+    <div class="stats" id="usStats" style="margin-top:22px"></div>
+  </div></section>
+
+  <section class="hero view" id="h-international"><div class="wrap">
+    <h1>International airports</h1>
+    <p>Terminals, how to get into town, money, plugs, entry notes and a crowd estimate for major airports abroad. Not listed? Ask Claude below.</p>
+    <div class="controls"><label class="f" style="flex:1 1 260px">Search by city, country or code<input id="inQ" placeholder="London, Japan, CDG…" autocomplete="off"></label>
+      <label class="f">Date<input type="date" id="inDate"></label><label class="f">Arrival at airport<input type="time" id="inTime" step="900"></label></div>
+  </div></section>
+
+  <section class="hero view" id="h-parking"><div class="wrap">
+    <h1>Parking near the airport</h1>
+    <p>Compare lot types by price, shuttle time and how full they're likely to be when you pull in.</p>
+    <div class="controls">
+      <label class="f">Airport<select id="pkAp"></select></label>
+      <label class="f">Date<input type="date" id="pkDate"></label>
+      <label class="f">Arrive at lot<input type="time" id="pkTime" step="900"></label>
+      <label class="f">Days parked<input type="number" id="pkDays" min="1" max="60" value="4" style="width:96px"></label>
+      <label class="f">Sort by<select id="pkSort"><option value="price">Lowest price</option><option value="occ">Most space</option><option value="sh">Shortest shuttle</option></select></label>
+      <label class="tog"><input type="checkbox" id="pkFull" checked>Hide full lots</label>
+      <label class="tog"><input type="checkbox" id="pkClosed" checked>Hide closed at that time</label>
+    </div>
+  </div></section>
+
+  <section class="hero view" id="h-checklist"><div class="wrap">
+    <h1>Travel checklist</h1>
+    <p>One list per flight, built for domestic or international trips. Tick things off as you go — it's saved with your flight.</p>
+    <div class="controls"><label class="f">List for<select id="ckFor"></select></label></div>
+  </div></section>
+</div>
+
+<main>
+  <section class="band view" id="v-dashboard"><div class="wrap grid" id="dashBody"></div></section>
+
+  <section class="band view" id="v-airports"><div class="wrap grid">
+    <div class="card c7"><div class="head"><h3 id="usChartT">Crowd through the day</h3><span class="note" id="usHol"></span></div>
+      <div class="bars" id="usBars" role="img" aria-label="Hourly busyness"></div>
+      <div class="bx"><span>12a</span><span>3a</span><span>6a</span><span>9a</span><span>12p</span><span>3p</span><span>6p</span><span>9p</span></div>
+      <div class="legend"><span><i style="background:var(--coral)"></i>Your arrival hour</span><span><i style="background:var(--blue);opacity:.35"></i>Other hours</span></div>
+    </div>
+    <div class="card c5"><h3>Quietest times that day</h3><div id="usBest"></div>
+      <h3 style="margin-top:18px">Your curb-to-gate breakdown</h3><div id="usBreak"></div></div>
+    <div class="card c12" id="usHist"></div>
+    <div class="card c12"><div class="head"><h3>Every US airport at that hour</h3><input id="usFilter" placeholder="Filter airports" style="width:220px"></div>
+      <div class="scroll"><table id="usTable"></table></div></div>
+  </div></section>
+
+  <section class="band view" id="v-international"><div class="wrap grid">
+    <div class="c12" id="inDetail"></div>
+    <div class="card c12"><div class="head"><h3>Airports</h3><span class="note" id="inCount"></span></div><div class="cards" id="inCards"></div></div>
+    <div class="card c12" id="askBox" hidden><h3>Ask Claude about any airport</h3>
+      <form id="askF" class="controls" style="margin-top:0"><label class="f" style="flex:1 1 280px">Airport name or code<input id="askQ" placeholder="e.g. Lima Jorge Chávez, ATH, Marrakech" required></label><button class="btn" id="askBtn">Look it up</button></form>
+      <div id="askOut" style="margin-top:14px"></div></div>
+  </div></section>
+
+  <section class="band view" id="v-parking"><div class="wrap grid">
+    <div class="card c8"><div class="head"><h3 id="pkTitle">Lots</h3><span class="note" id="pkCount"></span></div><div id="pkList"></div></div>
+    <div class="card c4"><h3>Parking tips</h3><ul class="rules">
+      <li>Holiday weekends fill garages first — book ahead or arrive before 6 AM.</li>
+      <li>Add the shuttle time to your drive; Clearway does this automatically for saved flights.</li>
+      <li>Photograph your row and level number before you walk away.</li>
+      <li>Off-airport lots are often cheapest with an online reservation.</li></ul>
+      <p class="note" style="margin-top:14px">Availability and prices are modeled estimates from typical patterns, not live counts. <a id="pkLink" target="_blank" rel="noopener">Check real-time parking for this airport</a>.</p></div>
+  </div></section>
+
+  <section class="band view" id="v-checklist"><div class="wrap grid">
+    <div class="card c8"><div class="head"><h3 id="ckTitle">Checklist</h3><button class="link" data-act="ckReset">Reset list</button></div>
+      <ul class="chk" id="ckList"></ul>
+      <form id="ckAdd" class="controls"><input id="ckNew" placeholder="Add an item…" style="flex:1 1 220px" maxlength="120"><button class="btn">Add</button></form></div>
+    <div class="card c4"><div style="display:flex;gap:16px;align-items:center"><svg class="ring" id="ckRing" viewBox="0 0 100 100"></svg><div><b class="cond" style="font-size:30px" id="ckPct"></b><div class="note" id="ckLeft"></div></div></div>
+      <h3 style="margin-top:18px">3-1-1 liquids rule</h3><ul class="rules"><li>Containers 3.4 oz (100 ml) or less</li><li>All in one quart-size clear bag</li><li>One bag per traveler</li><li>Power banks and spare lithium batteries go in your carry-on, never checked</li></ul></div>
+  </div></section>
+</main>
+
+<footer><div class="wrap">Crowd, security and parking figures are modeled estimates. Day-to-day busyness is calibrated to TSA's published national checkpoint counts (2022–2026); hour-by-hour and airport-level patterns are typical shapes — not live airport, TSA or airline data. Flight status follows your saved schedule; use the live-status link on each flight for real-time delays and gates.</div></footer>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="mT"><form class="modal" id="fForm">
+  <h2 id="mT">Add a flight</h2>
+  <div class="look"><label class="f" style="flex:1 1 160px">Flight number<input id="lNum" placeholder="DL1442" maxlength="10" autocomplete="off"></label><label class="f">Date<input type="date" id="lDate"></label><button type="button" class="btn" id="lBtn">Find flight</button></div>
+  <div id="lOut" class="note" style="min-height:1.3em;margin-top:8px"></div>
+  <details class="note" id="lKey"><summary>Lookup settings</summary><p style="margin:6px 0">Lookups use AeroDataBox flight data. If this site isn't running the Netlify function, paste your own RapidAPI key here — it's saved in this browser only.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="lKeyIn" type="password" placeholder="RapidAPI key" style="flex:1 1 220px" autocomplete="off"><button type="button" class="btn2" id="lKeySave">Save key</button></div></details>
+  <p class="note" style="margin:12px 0 0">Or type the details yourself:</p>
+  <div class="fgrid">
+    <label class="f">Airline<input id="fAir" placeholder="Delta" maxlength="40"></label>
+    <label class="f">Flight number<input id="fNum" placeholder="DL 1234" maxlength="12"></label>
+    <label class="f">Date<input type="date" id="fDate" required></label>
+    <label class="f">From (code)<input id="fFrom" list="codes" placeholder="BOS" maxlength="4" required></label>
+    <label class="f">To (code)<input id="fTo" list="codes" placeholder="LAX" maxlength="4" required></label>
+    <label class="f">Departs (local)<input type="time" id="fDep" required></label>
+    <label class="f">Arrives (local)<input type="time" id="fArr"></label>
+    <label class="f">Terminal<input id="fTerm" maxlength="8"></label>
+    <label class="f">Gate<input id="fGate" maxlength="8"></label>
+    <label class="f">Seat<input id="fSeat" maxlength="6"></label>
+    <label class="f">Drive to airport (min)<input type="number" id="fDrive" min="0" max="600" value="45"></label>
+    <label class="f">Parking<select id="fPark"><option value="">Drop-off / rideshare</option></select></label>
+    <label class="tog"><input type="checkbox" id="fPre">TSA PreCheck</label>
+    <label class="tog"><input type="checkbox" id="fBag">Checking a bag</label>
+    <label class="tog"><input type="checkbox" id="fIntl">International</label>
+  </div>
+  <div class="err" id="fErr"></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn2" data-act="close">Cancel</button><button class="btn" id="fSave">Save flight</button></div>
+</form></div>
+<datalist id="codes"></datalist>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const E='America/New_York',C='America/Chicago',M='America/Denver',P='America/Los_Angeles';
+// code,name,city,tz,peak security,base security,walk to gate,tier(1 hub..3 small)
+const US=[["ATL","Hartsfield–Jackson Atlanta","Atlanta, GA",E,32,8,15,1],["LAX","Los Angeles Intl","Los Angeles, CA",P,30,8,12,1],["DFW","Dallas/Fort Worth","Dallas, TX",C,24,7,12,1],["DEN","Denver Intl","Denver, CO",M,35,9,15,1],["ORD","Chicago O'Hare","Chicago, IL",C,28,8,12,1],["JFK","John F. Kennedy","New York, NY",E,30,9,12,1],["LAS","Harry Reid Intl","Las Vegas, NV",P,26,7,10,1],["MCO","Orlando Intl","Orlando, FL",E,34,9,12,1],["MIA","Miami Intl","Miami, FL",E,26,8,12,1],["CLT","Charlotte Douglas","Charlotte, NC",E,25,7,10,1],["SEA","Seattle–Tacoma","Seattle, WA",P,30,8,10,1],["PHX","Phoenix Sky Harbor","Phoenix, AZ","America/Phoenix",20,6,10,1],["EWR","Newark Liberty","Newark, NJ",E,30,9,10,1],["SFO","San Francisco Intl","San Francisco, CA",P,24,7,10,1],["IAH","Houston Bush","Houston, TX",C,26,8,12,1],["BOS","Boston Logan","Boston, MA",E,24,7,8,1],["FLL","Fort Lauderdale–Hollywood","Fort Lauderdale, FL",E,26,7,8,2],["MSP","Minneapolis–St. Paul","Minneapolis, MN",C,22,6,10,1],["LGA","LaGuardia","New York, NY",E,22,7,8,1],["DTW","Detroit Metro","Detroit, MI","America/Detroit",20,6,12,2],["PHL","Philadelphia Intl","Philadelphia, PA",E,24,7,10,2],["SLC","Salt Lake City Intl","Salt Lake City, UT",M,20,6,15,2],["BWI","Baltimore/Washington","Baltimore, MD",E,20,6,8,2],["DCA","Reagan National","Arlington, VA",E,20,6,7,2],["IAD","Washington Dulles","Dulles, VA",E,22,7,12,2],["SAN","San Diego Intl","San Diego, CA",P,20,6,7,2],["MDW","Chicago Midway","Chicago, IL",C,18,5,7,2],["TPA","Tampa Intl","Tampa, FL",E,18,5,6,2],["BNA","Nashville Intl","Nashville, TN",C,26,7,8,2],["AUS","Austin–Bergstrom","Austin, TX",C,28,7,8,2],["HNL","Honolulu Intl","Honolulu, HI","Pacific/Honolulu",22,7,10,2],["PDX","Portland Intl","Portland, OR",P,18,5,7,2],["MSY","New Orleans Intl","New Orleans, LA",C,18,5,6,2],["RDU","Raleigh–Durham","Raleigh, NC",E,16,5,6,2],["ANC","Ted Stevens Anchorage","Anchorage, AK","America/Anchorage",14,4,6,3],["BDL","Bradley Intl","Windsor Locks, CT",E,14,4,5,3],["PVD","Rhode Island T.F. Green","Warwick, RI",E,12,4,5,3],["MHT","Manchester–Boston Regional","Manchester, NH",E,10,3,4,3]].map(a=>({code:a[0],name:a[1],city:a[2],tz:a[3],peak:a[4],base:a[5],walk:a[6],tier:a[7],us:true}));
+const ENTRY={schengen:"Schengen area: non-EU travelers are registered in the EU Entry/Exit System (fingerprints and photo), so a first crossing can take longer. Check whether ETIAS authorization applies to your travel dates, and that your passport is valid at least 3 months past your departure from the Schengen area.",uk:"US citizens need a UK Electronic Travel Authorisation (ETA) before flying to the UK.",ireland:"Ireland is outside the Schengen area; US citizens don't need a visa for short tourist visits.",canada:"Bring a passport (or NEXUS card). US passport holders don't need an eTA to fly into Canada.",mexico:"Passport required. Keep the immigration record you receive on arrival until you leave.",japan:"US passports get visa-free short stays. Registering on Visit Japan Web speeds up arrival.",other:"Check entry and visa rules for your passport on the destination government's website before you go."};
+// code,name,city,country,tz,peak,base,walk,currency,plug,transit,note,exit control,region
+const INTL=[["LHR","Heathrow","London","United Kingdom","Europe/London",30,10,15,"GBP","G","Heathrow Express to Paddington (~15 min) or the Elizabeth line","Terminals 2–5 are in use; transfers between them take time.",0,"uk"],["LGW","Gatwick","London","United Kingdom","Europe/London",25,8,10,"GBP","G","Gatwick Express to Victoria (~30 min)","North and South terminals are linked by a free shuttle train.",0,"uk"],["CDG","Charles de Gaulle","Paris","France","Europe/Paris",35,12,15,"EUR","E","RER B train to central Paris","Terminal 2 is split into halls 2A–2G; confirm your hall.",1,"schengen"],["AMS","Schiphol","Amsterdam","Netherlands","Europe/Amsterdam",30,10,15,"EUR","F","Train to Amsterdam Centraal (~15–20 min)","One big terminal building; gates can still be a long walk.",1,"schengen"],["FRA","Frankfurt","Frankfurt","Germany","Europe/Berlin",28,10,15,"EUR","F","S-Bahn train to the city center","Terminals 1 and 2 are linked by the SkyLine train.",1,"schengen"],["MUC","Munich","Munich","Germany","Europe/Berlin",22,8,12,"EUR","F","S-Bahn S1/S8 into the city (~40 min)","",1,"schengen"],["MAD","Madrid–Barajas","Madrid","Spain","Europe/Madrid",25,8,15,"EUR","F","Metro line 8 or the airport express bus","T4 and T4S are connected by an underground train.",1,"schengen"],["BCN","Barcelona–El Prat","Barcelona","Spain","Europe/Madrid",25,8,10,"EUR","F","Aerobús to Plaça de Catalunya","T1 and T2 are far apart — confirm yours.",1,"schengen"],["FCO","Rome Fiumicino","Rome","Italy","Europe/Rome",28,9,12,"EUR","L / F","Leonardo Express to Roma Termini (~32 min)","",1,"schengen"],["LIS","Lisbon Humberto Delgado","Lisbon","Portugal","Europe/Lisbon",30,10,10,"EUR","F","Metro red line into the city","Passport control lines can run long at peak times.",1,"schengen"],["DUB","Dublin","Dublin","Ireland","Europe/Dublin",25,8,12,"EUR","G","Airport express buses into the city","US Preclearance: you clear US immigration and customs here before boarding — arrive earlier.",1,"ireland"],["KEF","Keflavík","Reykjavík","Iceland","Atlantic/Reykjavik",25,8,8,"ISK","F","Airport bus to Reykjavík (~45–50 min)","",1,"schengen"],["IST","Istanbul Airport","Istanbul","Türkiye","Europe/Istanbul",35,12,20,"TRY","F","Metro M11 and airport buses","One very large terminal — some gates are a 20+ minute walk.",1,"other"],["DXB","Dubai International","Dubai","United Arab Emirates","Asia/Dubai",25,8,15,"AED","G","Dubai Metro red line","Terminal 3 is mainly Emirates.",1,"other"],["DOH","Hamad International","Doha","Qatar","Asia/Qatar",18,6,12,"QAR","G","Doha Metro red line","",1,"other"],["NRT","Narita","Tokyo","Japan","Asia/Tokyo",20,8,12,"JPY","A","Keisei Skyliner or Narita Express","About 60–90 minutes from central Tokyo.",1,"japan"],["HND","Haneda","Tokyo","Japan","Asia/Tokyo",18,6,10,"JPY","A","Keikyu line or Tokyo Monorail","Much closer to central Tokyo than Narita.",1,"japan"],["ICN","Incheon","Seoul","South Korea","Asia/Seoul",22,7,15,"KRW","C / F","AREX railroad to Seoul Station","Terminals 1 and 2 serve different airlines.",1,"other"],["SIN","Changi","Singapore","Singapore","Asia/Singapore",12,5,12,"SGD","G","MRT East-West line","Security screening often happens at the gate.",1,"other"],["HKG","Hong Kong International","Hong Kong","Hong Kong","Asia/Hong_Kong",18,6,15,"HKD","G","Airport Express to Hong Kong Station (~24 min)","",1,"other"],["SYD","Sydney Kingsford Smith","Sydney","Australia","Australia/Sydney",22,7,10,"AUD","I","Airport Link train to the CBD","",1,"other"],["YYZ","Toronto Pearson","Toronto","Canada","America/Toronto",30,9,12,"CAD","A / B","UP Express to Union Station (~25 min)","US Preclearance on US-bound flights — you clear US customs before boarding.",0,"canada"],["YUL","Montréal–Trudeau","Montreal","Canada","America/Toronto",25,8,10,"CAD","A / B","747 express bus downtown","US Preclearance on US-bound flights.",0,"canada"],["YVR","Vancouver International","Vancouver","Canada","America/Vancouver",25,8,10,"CAD","A / B","Canada Line SkyTrain downtown (~25 min)","US Preclearance on US-bound flights.",0,"canada"],["MEX","Mexico City Benito Juárez","Mexico City","Mexico","America/Mexico_City",28,9,12,"MXN","A / B","Metrobús line 4 or authorized taxis","Terminals 1 and 2 are linked by an airtrain.",0,"mexico"],["CUN","Cancún International","Cancún","Mexico","America/Cancun",30,9,10,"MXN","A / B","Pre-booked shuttles or ADO buses","Four terminals; most US flights use T3 or T4.",0,"mexico"],["GRU","São Paulo–Guarulhos","São Paulo","Brazil","America/Sao_Paulo",28,9,12,"BRL","N","Airport Express train (CPTM line 13)","",1,"other"]].map(a=>({code:a[0],name:a[1],city:a[2],country:a[3],tz:a[4],peak:a[5],base:a[6],walk:a[7],cur:a[8],plug:a[9],transit:a[10],note:a[11],exit:!!a[12],region:a[13],us:false}));
+const ALL={},NAMES={};[...US,...INTL].forEach(a=>ALL[a.code]=a);
+const LTZ=Intl.DateTimeFormat().resolvedOptions().timeZone||E;
+const tzOf=c=>ALL[c]?.tz||LTZ;
+const okTz=z=>{if(!z)return"";try{new Intl.DateTimeFormat("en-US",{timeZone:z});return z}catch(e){return""}};
+const apOf=c=>ALL[c]||{code:c,name:NAMES[c]||c,city:"",tz:LTZ,peak:22,base:7,walk:8,tier:2,us:true};
+
+/* ---------- crowd model ---------- */
+const CURVE=[.05,.03,.03,.1,.42,.88,1,.92,.78,.64,.58,.56,.6,.63,.7,.8,.86,.8,.67,.52,.4,.27,.16,.08];
+const DOW=[1.1,1.04,.84,.88,1.04,1.12,.82];
+function holiday(y,m,d){
+  const t=Date.UTC(y,m-1,d),n1=new Date(Date.UTC(y,10,1)).getUTCDay(),thx=1+((4-n1+7)%7)+21;
+  const off=Math.round((t-Date.UTC(y,10,thx))/864e5);
+  const tg={"-3":1.12,"-2":1.22,"-1":1.3,"0":.8,"1":.98,"2":1.05,"3":1.42,"4":1.2}[off];
+  if(tg)return{f:tg,label:"Thanksgiving travel period"};
+  if(m===12&&d>=19&&d<=23)return{f:1.25,label:"Holiday rush"};
+  if(m===12&&d>=24&&d<=25)return{f:.9,label:"Christmas — usually lighter"};
+  if((m===12&&d>=26)||(m===1&&d<=3))return{f:1.2,label:"New Year travel"};
+  if(m===7&&d<=7)return{f:1.15,label:"July 4th week"};
+  if(m===3&&d>=7)return{f:1.1,label:"Spring break season"};
+  if((m===6&&d>=15)||m===7||(m===8&&d<=20))return{f:1.08,label:"Summer peak"};
+  return{f:1,label:""};
+}
+/* ---------- TSA history: national checkpoint counts (people screened per day) ---------- */
+const AVG={2022:772.6e6/365,2023:858e6/365,2024:904e6/366,2025:906.7e6/365};
+const TREND=-.02; // 2026 running ~2% under 2025 in recent months
+const projAvg=y=>AVG[y]||AVG[2025]*(1+TREND)*Math.pow(1.01,Math.max(0,y-2026));
+const WK=[2686022,2592172,2169995,2283259,2634495,2662161,2236916],WMEAN=WK.reduce((a,b)=>a+b)/7;
+const MON=[2.122,2.235,2.491,2.474,2.560,2.725,2.745,2.591,2.403,2.552,2.43,2.46].map(x=>x*1e6),YAVG=2.484e6;
+const ymd=(y,m,d)=>new Date(Date.UTC(y,m-1,d));
+const iso=t=>t.toISOString().slice(0,10);
+const thxD=y=>{const n1=ymd(y,11,1).getUTCDay();return ymd(y,11,1+((4-n1+7)%7)+21)};
+const plusD=(t,k)=>new Date(t.getTime()+k*864e5);
+const nthSun=(y,m,from)=>{let t=ymd(y,m,from);while(t.getUTCDay())t=plusD(t,1);return t};
+const lastMon=(y,m)=>{let t=ymd(y,m+1,0);while(t.getUTCDay()!==1)t=plusD(t,-1);return t};
+const firstMon=(y,m)=>{let t=ymd(y,m,1);while(t.getUTCDay()!==1)t=plusD(t,1);return t};
+const THX={"-5":["Saturday before Thanksgiving",{2025:2482593}],"-2":["Tuesday before Thanksgiving",{2024:2694504,2025:2675261}],"-1":["Wednesday before Thanksgiving",{2024:2726845,2025:2753036}],"0":["Thanksgiving Day",{2024:1551896,2025:1559165}],"1":["Black Friday",{2024:2377911,2025:2392036}],"2":["Saturday after Thanksgiving",{2023:2605387,2024:2811101,2025:2696816}],"3":["Sunday after Thanksgiving",{2022:2639616,2023:2908785,2024:3088836,2025:3134613}],"4":["Monday after Thanksgiving",{2024:2829000,2025:2893451}],"5":["Tuesday after Thanksgiving",{2025:2233828}]};
+const SPEC=[
+ {label:"Independence Day",vals:{2026:1882467},on:y=>ymd(y,7,4)},
+ {label:"Sunday after July 4th",vals:{2024:3013622,2025:3041954},on:y=>nthSun(y,7,5)},
+ {label:"Friday before Memorial Day",vals:{2025:3010183},on:y=>plusD(lastMon(y,5),-3)},
+ {label:"Friday before Labor Day",vals:{2026:2815644},on:y=>plusD(firstMon(y,9),-3)},
+ {label:"Christmas Eve",vals:{2025:2236205},on:y=>ymd(y,12,24)},
+ {label:"Christmas Day",vals:{2025:2066118},on:y=>ymd(y,12,25)},
+ {label:"Sunday after Christmas",vals:{2025:2924593},on:y=>nthSun(y,12,26)},
+ {label:"New Year's Eve",vals:{2025:2291360},on:y=>ymd(y,12,31)},
+ {label:"New Year's Day",vals:{2026:2334465},on:y=>ymd(y,1,1)},
+ {label:"First Sunday of January",vals:{2026:2817509},on:y=>nthSun(y,1,2)}];
+function anchorOf(y,m,d){const t=ymd(y,m,d);
+  const off=Math.round((t-thxD(y))/864e5);if(THX[off])return{label:THX[off][0],vals:THX[off][1],on:yy=>plusD(thxD(yy),off)};
+  return SPEC.find(a=>iso(a.on(y))===iso(t))||null}
+const boost=(m,d)=>m===12&&d>=18&&d<=23?1.14:(m===12&&d>=26)||(m===1&&d<=3)?1.08:1;
+const dvCache={};
+function dayVol(y,m,d){const k=y+"-"+m+"-"+d;if(dvCache[k])return dvCache[k];
+  const dow=ymd(y,m,d).getUTCDay(),A=anchorOf(y,m,d),P=projAvg(y);let v,past=[],exact=false;
+  if(A){const ys=Object.keys(A.vals).map(Number).sort();past=ys.map(yy=>({y:yy,v:A.vals[yy],t:A.on(yy)}));
+    if(A.vals[y]){v=A.vals[y];exact=true}else v=P*ys.reduce((s2,yy)=>s2+A.vals[yy]/projAvg(yy),0)/ys.length}
+  else v=P*(MON[m-1]/YAVG)*(WK[dow]/WMEAN)*boost(m,d);
+  return dvCache[k]={v,label:A?A.label:"",anchored:!!A,past,exact,ratio:v/WMEAN,f:Math.max(.35,1+(v/WMEAN-1)*1.6)}}
+const fmtM=v=>(v/1e6).toFixed(2)+"M",fmtN=v=>Math.round(v).toLocaleString("en-US");
+const fUTC=(t,o)=>new Intl.DateTimeFormat("en-US",{timeZone:"UTC",...o}).format(t);
+
+const busyLabel=b=>b<35?"Quiet":b<60?"Moderate":b<80?"Busy":"Very busy";
+const busyCol=b=>b<35?"var(--ok)":b<60?"var(--blue)":b<80?"var(--amber)":"var(--red)";
+function model(a,ds,h,mi=0,o={}){
+  const[y,m,d]=ds.split("-").map(Number),dow=new Date(Date.UTC(y,m-1,d)).getUTCDay();
+  let dv,F;if(a.us){dv=dayVol(y,m,d);F=dv.f}else{const hh=holiday(y,m,d),tg=/Thanksgiving/.test(hh.label);F=DOW[dow]*(tg?1:hh.f);dv={label:tg?"":hh.label}}
+  const hol={label:dv.label,f:F};
+  const c=CURVE[h]+(CURVE[(h+1)%24]-CURVE[h])*(mi/60),af=[1,1.06,.97,.84][a.tier||2]*(1+(hash(a.code+h)-.5)*.18),load=c*F*af;
+  const busy=Math.round(Math.min(1,load/1.25)*100),L=Math.min(load,1.45);
+  const std=Math.round(a.base+(a.peak-a.base)*L),sec=o.pre?Math.max(3,Math.round(std*.35)):std;
+  const bag=o.bag?Math.round(4+(a.us?12:18)*L):0,exit=a.exit?Math.round(6+14*L):0,walk=a.walk;
+  const intl=o.intl||!a.us,total=sec+bag+exit+walk;
+  const rec=Math.max(intl?120:60,Math.ceil((total+(intl?50:40)+15)/5)*5);
+  return{busy,load,std,sec,bag,exit,walk,total,rec,hol,dow,dv,label:busyLabel(busy)};
+}
+
+/* ---------- time helpers ---------- */
+const fmtCache={};
+const F=(tz,o)=>{const k=tz+JSON.stringify(o);return fmtCache[k]||(fmtCache[k]=new Intl.DateTimeFormat("en-US",{timeZone:tz,...o}))};
+function parts(ts,tz){const p={};F(tz,{hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}).formatToParts(new Date(ts)).forEach(x=>p[x.type]=x.value);return{y:+p.year,mo:+p.month,d:+p.day,h:+p.hour%24,mi:+p.minute,s:+p.second,ds:`${p.year}-${p.month}-${p.day}`}}
+function tzOff(ts,tz){const p=parts(ts,tz);return Date.UTC(p.y,p.mo-1,p.d,p.h,p.mi,p.s)-ts}
+function toUTC(ds,tm,tz){const[y,m,d]=ds.split("-").map(Number),[h,mi]=(tm||"00:00").split(":").map(Number),g=Date.UTC(y,m-1,d,h,mi);let t=g-tzOff(g,tz);return g-tzOff(t,tz)}
+const fT=(ts,tz)=>F(tz,{hour:"numeric",minute:"2-digit"}).format(ts);
+const fD=(ts,tz)=>F(tz,{weekday:"short",month:"short",day:"numeric"}).format(ts);
+const dur=m=>{m=Math.round(Math.abs(m));const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mm=m%60;return d?`${d}d ${h}h`:h?`${h}h ${mm}m`:`${mm}m`};
+const hhmm=(h,m)=>`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+const todayIn=tz=>parts(Date.now(),tz).ds;
+
+/* ---------- parking model ---------- */
+const LOTS=[{k:"garage",n:"Terminal garage",rate:38,sh:4,occ:.74,d:"Covered, a short walk to check-in"},{k:"short",n:"Short-term / hourly",rate:48,sh:3,occ:.62,d:"Closest spaces — pricey past a day"},{k:"economy",n:"Economy lot",rate:22,sh:12,occ:.66,d:"Free shuttle every 10–15 min"},{k:"remote",n:"Long-term remote lot",rate:16,sh:18,occ:.6,d:"Cheapest on-airport option"},{k:"offsite",n:"Off-airport shuttle lot",rate:13,sh:16,occ:.55,d:"Private operators — reserve online for the best rate"},{k:"valet",n:"Valet",rate:52,sh:2,occ:.5,hrs:[4,24],d:"Hand off at the curb; open 4 AM to midnight"}];
+const LOTK=Object.fromEntries(LOTS.map(l=>[l.k,l]));
+function hash(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return((h>>>0)%1000)/1000}
+function lots(a,ds,h,days){
+  const[y,m,d]=ds.split("-").map(Number),t0=ymd(y,m,d);
+  const fs=[0,1,2,3,4].map(k=>{const t=plusD(t0,-k);return dayVol(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate()).f}),pf=.6*Math.max(...fs)+.4*fs[0];
+  const tierF=[1,1,.8,.62][a.tier||2],hourP=h<6?-.05:h<11?.02+(h-6)*.012:Math.max(-.04,.08-Math.max(0,h-17)*.02);
+  return LOTS.filter(L=>!(a.tier===3&&L.k==="remote")).map(L=>{
+    const o=Math.max(.15,Math.min(1,L.occ+(pf-1)*.9+hourP+(hash(a.code+L.k+ds)-.5)*.16));
+    const closed=!!(L.hrs&&(h<L.hrs[0]||h>=L.hrs[1]));
+    const st=closed?"closed":o>=.97?"full":o>=.86?"limited":"open";
+    const rate=Math.round(L.rate*tierF);
+    return{...L,occ:o,st,rate,total:L.k==="short"?Math.round(rate*days*1.15):rate*days};
+  });
+}
+const ST={open:"Available",limited:"Filling fast",full:"Full",closed:"Closed then"};
+
+/* ---------- state + persistence ---------- */
+const LS="clearway.v1";let S={flights:[],checks:{}};
+try{const r=localStorage.getItem(LS);if(r){const p=JSON.parse(r);S={flights:Array.isArray(p.flights)?p.flights:[],checks:p.checks||{}}}}catch(e){}
+let ref=null,saveT=null,writing=false,again=false;
+function setSync(m){const el=$("#sync");el.className="sync"+(m==="account"?"":" dev");el.lastElementChild.textContent={account:"Saved to your Claude account",device:"Saved in this browser",offline:"Can't reach your account yet — saving on this device",error:"Couldn't save to your account — kept on this device"}[m]}
+function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}clearTimeout(saveT);saveT=setTimeout(flush,700);render()}
+async function flush(){saveT=null;if(!ref)return;if(writing){again=true;return}writing=true;
+  try{await ref.set(JSON.parse(JSON.stringify(S)));setSync("account")}catch(e){if(e&&e.code==="invalid_argument"){ref=null;setSync("device")}else setSync("error")}
+  writing=false;if(again){again=false;flush()}}
+(async()=>{try{
+  if(!window.claude){setSync("device");return}
+  const[db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
+  const id=user&&await user.id();if(!db||!id){setSync("device");return}
+  ref=db.doc("data/users/"+id+"/planner");
+  const timer=setTimeout(()=>setSync("offline"),10000);let first=true;
+  ref.onSnapshot(snap=>{
+    if(!snap.metadata.fromCache)clearTimeout(timer);
+    if(snap.metadata.hasPendingWrites||saveT||writing)return;
+    if(snap.exists){const d=snap.data()||{};S={flights:Array.isArray(d.flights)?JSON.parse(JSON.stringify(d.flights)):[],checks:d.checks&&typeof d.checks==="object"?JSON.parse(JSON.stringify(d.checks)):{}};try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}
+    else if(first&&!snap.metadata.fromCache&&(S.flights.length||Object.keys(S.checks).length))flush();
+    if(!snap.metadata.fromCache){first=false;setSync("account")}
+  },()=>{clearTimeout(timer);ref=null;setSync("device")});
+}catch(e){setSync("device")}})();
+
+/* ---------- flights ---------- */
+function times(f){
+  const a=apOf(f.from),ftz=okTz(f.fromTz)||tzOf(f.from),ttz=okTz(f.toTz)||tzOf(f.to),sdep=toUTC(f.date,f.dep,ftz);
+  let sarr=f.arr?toUTC(f.arrDate||f.date,f.arr,ttz):sdep+3*36e5;while(sarr<=sdep)sarr+=864e5;
+  const lv=f.live&&!f.live.none?f.live:null,dep=lv&&lv.depRev||sdep,arr=Math.max(dep+6e5,lv&&lv.arrRev||sarr+(dep-sdep));
+  const o={pre:f.pre,bag:f.bag,intl:f.intl};
+  const[hh,mm]=f.dep.split(":").map(Number),m0=model(a,f.date,hh,mm,o);
+  const p=parts(dep-m0.rec*6e4,ftz),m=model(a,p.ds,p.h,p.mi,o);
+  const arriveBy=dep-m.rec*6e4,shuttle=f.park&&LOTK[f.park]?LOTK[f.park].sh+5:0;
+  const leave=arriveBy-((+f.drive||0)+shuttle)*6e4,intl=f.intl||!a.us;
+  return{a,ftz,ttz,dep,arr,sdep,lv,m,arriveBy,leave,shuttle,board:dep-(intl?50:40)*6e4,close:dep-15*6e4,checkin:dep-24*36e5,intl};
+}
+function status(t,now){
+  const ls=t.lv&&now-t.lv.at<6*36e5?String(t.lv.status||"").toLowerCase():"";
+  if(/cancel/.test(ls))return["Canceled","urgent"];if(/divert/.test(ls))return["Diverted","urgent"];
+  if(/arriv|landed/.test(ls))return now>=t.arr+3*36e5?["Completed","done"]:["Landed","ok"];
+  if(/depart|en ?route|approach/.test(ls))return["In flight","air"];
+  if(now<t.dep-15*6e4&&(/delay/.test(ls)||t.dep-t.sdep>=15*6e4))return["Delayed "+dur((t.dep-t.sdep)/6e4),"warn"];
+  if(now>=t.arr+3*36e5)return["Completed","done"];if(now>=t.arr)return["Landed","ok"];if(now>=t.dep)return["In flight","air"];
+  if(now>=t.close)return["Doors closing","urgent"];if(now>=t.board)return["Boarding","urgent"];if(now>=t.arriveBy)return["Head to security","warn"];
+  if(now>=t.leave-30*6e4)return["Time to leave","warn"];if(now>=t.checkin)return["Check-in open","ok"];return["Scheduled","sched"];
+}
+const sorted=()=>S.flights.map(f=>({f,t:times(f)})).sort((x,y)=>x.t.dep-y.t.dep);
+const fname=f=>[f.airline,f.num].filter(Boolean).join(" · ")||"Your flight";
+const liveURL=f=>"https://www.google.com/search?q="+encodeURIComponent((f.num||f.from+" to "+f.to)+" flight status");
+
+function arcSVG(){return`<svg class="arc" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><path id="arcP" d="M6 62 Q150 -18 294 62" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="6 7"/><circle cx="6" cy="62" r="5" fill="var(--blue)"/><circle cx="294" cy="62" r="5" fill="var(--coral)"/><g class="plane" style="offset-path:path('M6 62 Q150 -18 294 62');offset-rotate:auto"><path d="M-10 -3 L8 0 L-10 3 L-6 0 Z M-2 0 L-8 -9 L-4 -9 L4 0 L-4 9 L-8 9 Z" fill="var(--coral)"/></g></svg>`}
+
+function renderDash(){
+  const now=Date.now(),list=sorted(),active=list.find(x=>status(x.t,now)[0]!=="Completed");
+  const hero=$("#heroDash");
+  if(!active){
+    hero.innerHTML=`<h1>${list.length?"All your trips are wrapped up":"Your next flight, planned to the minute"}</h1><p>Save a flight and Clearway works out when to leave home, how busy security will be and what's left on your checklist — then tracks the trip from check-in to landing.</p>
+    <div class="empty"><b>No upcoming flight</b><span>Add your airline, flight number and times. Everything else is calculated for you.</span><button class="btnw" data-act="add">Add a flight</button></div>`;
+  }else{
+    const{f,t}=active,[st,cls]=status(t,now),inAir=now>=t.dep&&now<t.arr,pct=inAir?Math.round((now-t.dep)/(t.arr-t.dep)*100):0;
+    const to=t.dep-now,cd=to>0?dur(to/6e4):inAir?dur((t.arr-now)/6e4)+" left":"Landed";
+    hero.innerHTML=`<div class="prow"><h1>Next up: ${esc(f.from)} to ${esc(f.to)}</h1><button class="btnw" data-act="add">Add a flight</button></div>
+    <div class="pass"><div class="pmain"><div class="prow"><span class="air">${esc(fname(f))}</span><span class="pill s-${cls}">${st}</span></div>
+      <div class="route"><div><b>${esc(f.from)}</b><small>${esc(apOf(f.from).city||f.fromName||f.from)}</small><small><strong>${fT(t.dep,t.ftz)}</strong>${t.dep!==t.sdep&&Math.abs(t.dep-t.sdep)>=3e5?` <s>${fT(t.sdep,t.ftz)}</s>`:""}</small></div>${arcSVG()}<div class="to"><b>${esc(f.to)}</b><small>${esc(apOf(f.to).city||f.toName||f.to)}</small><small><strong>${fT(t.arr,t.ttz)}</strong> ${fD(t.arr,t.ttz)!==fD(t.dep,t.ftz)?"(next day)":""}</small></div></div>
+      ${inAir?`<div class="prog" aria-label="Flight progress"><i style="width:${pct}%"></i></div><div class="note">${pct}% of scheduled flight time</div>`:""}
+      <div class="pgrid"><div><span>Date</span><b>${fD(t.dep,t.ftz)}</b></div><div><span>Terminal</span><b>${esc(f.term||"—")}</b></div><div><span>Gate</span><b>${esc(f.gate||"—")}</b></div><div><span>Seat</span><b>${esc(f.seat||"—")}</b></div><div><span>Flight time</span><b>${dur((t.arr-t.dep)/6e4)}</b></div></div>
+      <div class="prow" style="margin-top:14px"><span class="note">${t.lv?`Live flight data · updated ${dur((now-t.lv.at)/6e4)} ago`:liveErr[f.id]?esc(liveErr[f.id]):"Status follows your saved schedule."}</span><span>${f.num&&!EMBED?`<button class="link" data-live="${esc(f.id)}">${liveBusy[f.id]?"Checking…":"Refresh status"}</button>`:""}<a href="${liveURL(f)}" target="_blank" rel="noopener">Open live tracker</a></span></div></div>
+    <div class="pstub"><div class="stubk big"><span>${to>0?"Departs in":"Status"}</span><b>${cd}</b></div><div class="stubk"><span>Leave home by</span><b>${fT(t.leave,t.ftz)}</b></div><div class="stubk"><span>At the airport by</span><b>${fT(t.arriveBy,t.ftz)}</b></div><div class="stubk"><span>Curb to gate</span><b>~${t.m.total} min</b></div></div></div>`;
+  }
+  if(active&&active.f.num&&active.t.dep-now<24*36e5&&now<active.t.arr+36e5&&now-(lastTry[active.f.id]||0)>20*6e4){lastTry[active.f.id]=now;refreshLive(active.f)}
+  const body=$("#dashBody");let h="";
+  if(active){
+    const{f,t}=active,ev=[[t.checkin,"Online check-in opens","Airlines open check-in about 24 hours out"],[t.leave,"Leave home",`${f.drive||0} min drive${t.shuttle?` + ~${t.shuttle} min parking & shuttle`:""}`],[t.arriveBy,"Arrive at the airport",`Security expected ${t.m.label.toLowerCase()} · ~${t.m.sec} min${f.pre?" with PreCheck":""}`],[t.board,"Boarding begins","Typical — check your boarding pass"],[t.close,"Boarding doors close","Usually 10–15 min before departure"],[t.dep,"Scheduled departure",esc(apOf(f.from).name)],[t.arr,"Scheduled arrival",esc(apOf(f.to).name)]];
+    const nx=ev.findIndex(e=>e[0]>now);
+    h+=`<div class="card c7"><div class="head"><h3>Trip timeline</h3><span class="note">Times local to each airport</span></div><ol class="tl">${ev.map((e,i)=>`<li class="${e[0]<=now?"past":i===nx?"next":""}"><time>${fT(e[0],i===6?t.ttz:t.ftz)}</time><span class="dot"></span><div><b>${e[1]}</b><div class="note">${e[2]}${fD(e[0],i===6?t.ttz:t.ftz)!==fD(t.dep,t.ftz)?` · ${fD(e[0],i===6?t.ttz:t.ftz)}`:""}${i===nx?` · in ${dur((e[0]-now)/6e4)}`:""}</div></div></li>`).join("")}</ol></div>`;
+    const a=t.a,np=parts(now,a.tz),mn=model(a,np.ds,np.h,np.mi,{pre:f.pre,bag:f.bag,intl:f.intl});
+    const key=f.id,cl=getList(key),done=cl.filter(x=>x.done).length;
+    h+=`<div class="c5" style="display:grid;gap:20px;align-content:start"><div class="card"><div class="head"><h3>${esc(a.code)} right now</h3><span class="note">${fT(now,a.tz)} local</span></div>
+      <div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><span>Crowd</span><b style="color:${busyCol(mn.busy)}">${mn.busy}%</b><small>${mn.label}</small></div><div class="stat"><span>Security</span><b>~${mn.sec}m</b><small>${f.pre?"PreCheck lane":"Standard lane"}</small></div></div>
+      <p class="note" style="margin:10px 0 0">At your arrival time it should be ${t.m.label.toLowerCase()} (${t.m.busy}%).${t.m.dv&&t.m.dv.v?` About ${fmtM(t.m.dv.v)} people are expected through TSA nationwide that day${t.m.dv.label?" ("+esc(t.m.dv.label)+")":""}, ${t.m.dv.ratio>=1?"+":""}${Math.round((t.m.dv.ratio-1)*100)}% vs. an average day.`:t.m.hol.label?" "+t.m.hol.label+".":""} ${a.us?`<a href="#airports" data-hist="${esc(f.from)}|${esc(f.date)}">Compare past years</a>`:""}</p></div>
+      <div class="card"><div class="head"><h3>Checklist</h3><a href="#checklist" data-ck="${esc(key)}">${done}/${cl.length} done</a></div>
+      <div class="meter"><i style="width:${cl.length?done/cl.length*100:0}%;background:var(--coral)"></i></div>
+      <ul class="chk" style="margin-top:8px">${cl.filter(x=>!x.done).slice(0,5).map(x=>`<li><label><input type="checkbox" data-tick="${esc(key)}|${esc(x.id)}"><span>${esc(x.t)}</span></label></li>`).join("")||`<li class="note">Everything's packed.</li>`}</ul></div></div>`;
+  }else{
+    const a=ALL.BOS,np=parts(now,a.tz),mn=model(a,np.ds,np.h,np.mi);
+    h+=`<div class="card c6"><h3>Boston Logan right now</h3><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><span>Crowd</span><b style="color:${busyCol(mn.busy)}">${mn.busy}%</b><small>${mn.label}</small></div><div class="stat"><span>Security</span><b>~${mn.sec}m</b><small>Standard lane</small></div></div><p><a href="#airports">See any US airport</a></p></div>
+    <div class="card c6"><h3>What Clearway tracks for each flight</h3><ul class="rules"><li>Leave-home time from drive, parking shuttle and the crowd at your arrival hour</li><li>Status from check-in to landing, plus a live-status link</li><li>A checklist that adds passport items for international trips</li></ul></div>`;
+  }
+  if(list.length){
+    h+=`<div class="card c12"><div class="head"><h3>Saved flights</h3><span class="note">${list.length} total</span></div><div class="flist">${list.map(({f,t})=>{const[st,cls]=status(t,now);return`<div class="fl"><div><b>${esc(f.from)} → ${esc(f.to)}</b> <span class="pill s-${cls}" style="margin-left:6px">${st}</span><div class="note">${esc(fname(f))} · ${fD(t.dep,t.ftz)} ${fT(t.dep,t.ftz)} · leave by ${fT(t.leave,t.ftz)}</div></div><div class="acts"><a class="link" href="${liveURL(f)}" target="_blank" rel="noopener">Live</a><button class="link" data-edit="${esc(f.id)}">Edit</button><button class="link" data-del="${esc(f.id)}">Remove</button></div></div>`}).join("")}</div><p class="note" id="undo" style="margin:10px 0 0"></p></div>`;
+  }
+  body.innerHTML=h;
+}
+
+/* ---------- US airports ---------- */
+let usSort={k:"busy",dir:-1};
+function renderUS(){
+  const a=ALL[$("#usAp").value]||ALL.BOS,ds=$("#usDate").value,[h,mi]=($("#usTime").value||"08:00").split(":").map(Number),o={pre:$("#usPre").checked,bag:$("#usBag").checked};
+  const m=model(a,ds,h,mi,o),arr=toUTC(ds,hhmm(h,mi),a.tz);
+  $("#usTitle").textContent=`${a.name} (${a.code})`;
+  $("#usStats").innerHTML=`<div class="stat"><span>Crowd level</span><b>${m.busy}%</b><small>${m.label}</small></div><div class="stat"><span>Security line</span><b>~${m.sec} min</b><small>${o.pre?`PreCheck · standard ~${m.std} min`:"Standard lane"}</small></div><div class="stat"><span>Curb to gate</span><b>~${m.total} min</b><small>Bag drop, security, walk</small></div><div class="stat"><span>Get there by</span><b>${m.rec} min</b><small>before departure (airlines say 2 h)</small></div>`;
+  const all=CURVE.map((_,i)=>model(a,ds,i,0,o).busy);
+  $("#usBars").innerHTML=all.map((b,i)=>`<div class="${i===h?"now":""}" style="height:${Math.max(2,b)}%" title="${i}:00 — ${b}%"></div>`).join("");
+  $("#usHol").textContent=[["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][m.dow]+"day",m.hol.label].filter(Boolean).join(" · ");
+  const best=all.map((b,i)=>({b,i})).filter(x=>x.i>=5&&x.i<=21).sort((x,y)=>x.b-y.b).slice(0,3);
+  const lbl=i=>fT(toUTC(ds,hhmm(i,0),a.tz),a.tz);
+  $("#usBest").innerHTML=`<ul class="rules">${best.map(x=>`<li><b>${lbl(x.i)}</b> — ${busyLabel(x.b).toLowerCase()} (${x.b}%), security ~${model(a,ds,x.i,0,o).sec} min</li>`).join("")}</ul>`;
+  $("#usBreak").innerHTML=[["Bag drop",m.bag],["Security",m.sec],["Walk / train to gate",m.walk]].map(([k,v])=>`<div style="display:grid;grid-template-columns:150px minmax(0,1fr) 54px;gap:10px;align-items:center;margin:8px 0"><span>${k}</span><div class="meter"><i style="width:${m.total?v/m.total*100:0}%;background:var(--blue)"></i></div><span style="text-align:right;white-space:nowrap">${v} min</span></div>`).join("")+`<p class="note">Arriving at ${fT(arr,a.tz)}, you'd reach the gate around ${fT(arr+m.total*6e4,a.tz)}.</p>`;
+  renderHist(ds);
+  const q=$("#usFilter").value.trim().toLowerCase();
+  const rows=US.filter(x=>!q||(x.code+x.name+x.city).toLowerCase().includes(q)).map(x=>({x,m:model(x,ds,h,mi,o)}));
+  const k=usSort.k;rows.sort((p,r)=>k==="code"?p.x.code.localeCompare(r.x.code)*usSort.dir:(p.m[k]-r.m[k])*usSort.dir);
+  $("#usTable").innerHTML=`<thead><tr><th data-sort="code">Airport</th><th class="hidesm">City</th><th data-sort="busy" class="n">Crowd</th><th class="hidesm">Level</th><th data-sort="sec" class="n">Security</th><th data-sort="total" class="n">Curb to gate</th></tr></thead><tbody>${rows.map(({x,m})=>`<tr class="click" data-pick="${x.code}"><td><b>${x.code}</b> <span class="note hidesm">${esc(x.name)}</span></td><td class="hidesm">${esc(x.city)}</td><td class="n"><span style="color:${busyCol(m.busy)};font-weight:700">${m.busy}%</span></td><td class="hidesm">${m.label}</td><td class="n">${m.sec} min</td><td class="n">${m.total} min</td></tr>`).join("")}</tbody>`;
+}
+
+function renderHist(ds){
+  const[y,m,d]=ds.split("-").map(Number),dv=dayVol(y,m,d),t=ymd(y,m,d),pct=Math.round((dv.ratio-1)*100);
+  const wd=fUTC(t,{weekday:"long"}),mo=fUTC(t,{month:"long"});
+  const title=dv.label||`A typical ${wd} in ${mo}`;
+  const max=Math.max(dv.v,...dv.past.map(p=>p.v));
+  const row=(lab,sub,v,hl)=>`<div class="hrow"><span><b>${lab}</b> <span class="note">${sub}</span></span><div class="meter" style="height:14px"><i style="width:${v/max*100}%;background:${hl?"var(--coral)":"var(--blue)"}"></i></div><span style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${fmtN(v)}</span></div>`;
+  $("#usHist").innerHTML=`<div class="head"><h3>${esc(title)}: how past years looked</h3><span class="note">People screened at TSA checkpoints nationwide</span></div>
+  <div class="stats hst"><div class="stat"><span>${dv.exact?"Actual count":"Projected for "+fUTC(t,{month:"short",day:"numeric",year:"numeric"})}</span><b>${fmtM(dv.v)}</b><small>travelers through TSA</small></div>
+  <div class="stat"><span>Vs. an average day</span><b style="color:${pct>=10?"var(--red)":pct>=0?"var(--amber)":"var(--ok)"}">${pct>0?"+":""}${pct}%</b><small>average ≈ ${fmtM(WMEAN)} a day</small></div>
+  <div class="stat"><span>Based on</span><b>${dv.anchored?dv.past.length+" yr"+(dv.past.length>1?"s":""):"Pattern"}</b><small>${dv.anchored?"of the same holiday day":"weekday × month averages"}</small></div></div>
+  ${dv.anchored?dv.past.map(p=>row(p.y,fUTC(p.t,{weekday:"short",month:"short",day:"numeric"}),p.v,false)).join("")+(dv.exact?"":row(y+" est.",fUTC(t,{weekday:"short",month:"short",day:"numeric"}),dv.v,true))
+   :row(`Avg ${wd}`,"past 52 weeks",WK[t.getUTCDay()],false)+row("Your date",fUTC(t,{month:"short",day:"numeric"}),dv.v,true)}
+  <p class="note" style="margin:10px 0 0">${dv.anchored?"The projection averages how this holiday day compared with each year's normal traffic, then applies this year's volume (running about 2% below 2025).":"There's no holiday on this date, so it's projected from TSA's average for this weekday and month."} Individual airports follow the national pattern but can run busier or lighter.</p>`;
+}
+
+/* ---------- International ---------- */
+let inSel="LHR";
+function renderIntl(){
+  const q=$("#inQ").value.trim().toLowerCase(),list=INTL.filter(a=>!q||(a.code+" "+a.name+" "+a.city+" "+a.country).toLowerCase().includes(q));
+  $("#inCount").textContent=`${list.length} of ${INTL.length}`;
+  $("#inCards").innerHTML=list.map(a=>`<button class="ap" data-in="${a.code}" aria-pressed="${a.code===inSel}"><b>${a.code}</b><strong>${esc(a.city)}</strong><span>${esc(a.name)} · ${esc(a.country)}</span></button>`).join("")||`<p class="note">No listed airport matches. Try Ask Claude below.</p>`;
+  const a=ALL[inSel],ds=$("#inDate").value||todayIn(a.tz),[h,mi]=($("#inTime").value||"10:00").split(":").map(Number),m=model(a,ds,h,mi,{intl:true});
+  const all=CURVE.map((_,i)=>model(a,ds,i,0,{intl:true}).busy);
+  $("#inDetail").innerHTML=`<div class="grid"><div class="card c7"><div class="head"><h2>${esc(a.name)} (${a.code})</h2><span class="note">${esc(a.city)}, ${esc(a.country)} · local time ${fT(Date.now(),a.tz)}</span></div>
+    <div class="stats"><div class="stat"><span>Crowd</span><b style="color:${busyCol(m.busy)}">${m.busy}%</b><small>${m.label}</small></div><div class="stat"><span>Security</span><b>~${m.sec}m</b><small>Departures</small></div><div class="stat"><span>${a.exit?"Passport exit":"Walk to gate"}</span><b>~${a.exit?m.exit:m.walk}m</b><small>${a.exit?"Exit immigration":"Typical"}</small></div><div class="stat"><span>Arrive by</span><b>${Math.round(m.rec/60*10)/10} h</b><small>before departure</small></div></div>
+    <div class="bars" style="height:120px;margin-top:16px">${all.map((b,i)=>`<div class="${i===h?"now":""}" style="height:${Math.max(2,b)}%"></div>`).join("")}</div><div class="bx"><span>12a</span><span>3a</span><span>6a</span><span>9a</span><span>12p</span><span>3p</span><span>6p</span><span>9p</span></div>
+    <p class="note">Crowd shape uses a typical daily pattern in local time; long-haul banks can shift peaks at hubs.</p></div>
+    <div class="card c5"><div class="kv"><div><span>Into the city</span><b>${esc(a.transit)}</b></div><div><span>Currency</span><b>${esc(a.cur)}</b></div><div><span>Plug type</span><b>Type ${esc(a.plug)}</b></div><div><span>Time zone</span><b>${esc(a.tz.split("/").pop().replace(/_/g," "))}</b></div></div>
+    ${a.note?`<p style="margin:16px 0 0"><b>Good to know:</b> ${esc(a.note)}</p>`:""}<p style="margin:12px 0 0"><b>Entry:</b> ${esc(ENTRY[a.region])}</p><p class="note">Entry rules change — confirm on travel.state.gov and the destination's official site.</p></div></div>`;
+}
+
+/* ---------- Parking ---------- */
+function renderPark(){
+  const a=ALL[$("#pkAp").value]||ALL.BOS,ds=$("#pkDate").value,[h]=($("#pkTime").value||"07:00").split(":").map(Number),days=Math.max(1,Math.min(60,+$("#pkDays").value||1));
+  let L=lots(a,ds,h,days);const total=L.length;
+  if($("#pkFull").checked)L=L.filter(x=>x.st!=="full");if($("#pkClosed").checked)L=L.filter(x=>x.st!=="closed");
+  const s=$("#pkSort").value;L.sort((x,y)=>s==="price"?x.total-y.total:s==="occ"?x.occ-y.occ:x.sh-y.sh);
+  $("#pkTitle").textContent=`${a.code} parking · ${days} day${days>1?"s":""}`;
+  $("#pkCount").textContent=`Showing ${L.length} of ${total}${total-L.length?` · ${total-L.length} hidden`:""}`;
+  const nxt=sorted().find(x=>x.t.dep>Date.now());
+  $("#pkList").innerHTML=L.map(x=>`<div class="lot"><div><b class="cond" style="font-size:22px">${x.n}</b> <span class="tag t-${x.st}">${ST[x.st]}</span><div class="note">${x.d} · ~${x.sh} min to terminal</div></div>
+    <div class="mid"><div class="note" style="display:flex;justify-content:space-between"><span>Est. occupancy</span><b>${Math.round(x.occ*100)}%</b></div><div class="meter"><i style="width:${x.occ*100}%;background:${x.st==="full"?"var(--red)":x.st==="limited"?"var(--amber)":x.st==="closed"?"var(--mut)":"var(--blue)"}"></i></div></div>
+    <div class="price"><b>$${x.total}</b><div class="note">~$${x.rate}/day</div>${nxt&&nxt.f.from===a.code?`<button class="link" data-lot="${x.k}">Use for my flight</button>`:""}</div></div>`).join("")||`<p>Every lot is full or closed at that time. Try an earlier arrival, uncheck the filters, or plan a drop-off.</p>`;
+  const lk=$("#pkLink");lk.href="https://www.google.com/search?q="+encodeURIComponent(a.code+" airport parking availability");
+}
+
+/* ---------- Checklist ---------- */
+const BASE=["Checked in online","Boarding pass saved to phone","REAL ID or other TSA-accepted ID","Liquids in a quart bag (3-1-1)","Phone, charger and power bank in carry-on","Medications in carry-on","Wallet, cards and some cash","Parking booked or ride arranged","Bags weighed against the airline limit","Home locked, lights and thermostat set"];
+const INTLX=["Passport (valid 6+ months past return)","Visa, ETA or entry authorization if needed","Photo or copy of passport stored separately","Travel adapter","Card with no foreign transaction fees","Phone roaming plan or eSIM","Travel insurance details","Mobile Passport Control app for re-entry"];
+function defaults(key){const f=S.flights.find(x=>x.id===key),intl=f&&(f.intl||!apOf(f.from).us||!apOf(f.to).us);return(intl?[BASE[0],BASE[1],...INTLX,...BASE.slice(3)]:BASE).map((t,i)=>({id:"d"+i,t,done:false}))}
+const getList=key=>S.checks[key]||defaults(key);
+function setList(key,l){S.checks[key]=l;save()}
+function renderCheck(){
+  const sel=$("#ckFor"),cur=ckKey||sel.value;sel.innerHTML=`<option value="general">General trip list</option>`+sorted().map(({f,t})=>`<option value="${esc(f.id)}">${esc(f.from)} → ${esc(f.to)} · ${fD(t.dep,t.ftz)}</option>`).join("");
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:(sorted()[0]?.f.id||"general");ckKey=sel.value;
+  const l=getList(ckKey),d=l.filter(x=>x.done).length,p=l.length?Math.round(d/l.length*100):0;
+  $("#ckTitle").textContent=sel.options[sel.selectedIndex].textContent;
+  $("#ckList").innerHTML=l.map(x=>`<li class="${x.done?"done":""}"><label><input type="checkbox" ${x.done?"checked":""} data-tick="${esc(ckKey)}|${esc(x.id)}"><span>${esc(x.t)}</span></label><button class="x" data-rm="${esc(x.id)}" aria-label="Remove ${esc(x.t)}">×</button></li>`).join("");
+  $("#ckPct").textContent=p+"% ready";$("#ckLeft").textContent=l.length-d?`${l.length-d} item${l.length-d>1?"s":""} left`:"All set — enjoy the trip";
+  const r=42,c=2*Math.PI*r;$("#ckRing").innerHTML=`<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--coral)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c*p/100} ${c}" transform="rotate(-90 50 50)"/>`;
+}
+let ckKey="";
+
+/* ---------- flight lookup (AeroDataBox) ---------- */
+const KEY="clearway.key",getKey=()=>{try{return localStorage.getItem(KEY)||""}catch(e){return""}};
+const pt=x=>{const s=typeof x==="string"?x:(x&&x.local)||"";const m=s.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);return m?{d:m[1],t:m[2]}:null};
+const pu=x=>{const s=x&&typeof x==="object"&&x.utc;if(!s)return null;const v=Date.parse(String(s).replace(" ","T"));return isNaN(v)?null:v};
+const iata=x=>/^[A-Z]{3}$/.test(x||"")?x:"";
+function norm(data){return(Array.isArray(data)?data:data?[data]:[]).map(f=>{const D=f.departure||{},A=f.arrival||{},DA=D.airport||{},AA=A.airport||{},sd=pt(D.scheduledTime||D.scheduledTimeLocal),sa=pt(A.scheduledTime||A.scheduledTimeLocal);
+  return{num:String(f.number||"").slice(0,12),airline:String(f.airline&&f.airline.name||"").slice(0,40),from:iata(DA.iata),to:iata(AA.iata),fromName:String(DA.name||"").slice(0,60),toName:String(AA.name||"").slice(0,60),fromTz:okTz(DA.timeZone),toTz:okTz(AA.timeZone),fromCc:String(DA.countryCode||""),toCc:String(AA.countryCode||""),date:sd&&sd.d,dep:sd&&sd.t,arrDate:sa&&sa.d,arr:sa&&sa.t,term:String(D.terminal||"").slice(0,8),gate:String(D.gate||"").slice(0,8),status:String(f.status||"").slice(0,30),depRev:pu(D.revisedTime)||pu(D.predictedTime)||pu(D.runwayTime),arrRev:pu(A.revisedTime)||pu(A.predictedTime)||pu(A.runwayTime)}}).filter(x=>x.from&&x.to&&x.date&&x.dep)}
+async function lookup(num,date){
+  num=num.replace(/\s+/g,"").toUpperCase();
+  try{const r=await fetch(`/api/flight?number=${encodeURIComponent(num)}&date=${encodeURIComponent(date)}`,{headers:{accept:"application/json"}});
+    const ct=r.headers.get("content-type")||"";
+    if(ct.includes("json")){const j=await r.json();if(!r.ok)throw new Error(j.error||"Lookup failed.");return norm(j)}
+  }catch(e){if(!(e instanceof TypeError))throw e}
+  const key=getKey();if(!key)throw new Error("NOKEY");
+  const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(num)}/${encodeURIComponent(date)}?withAircraftImage=false&withLocation=false`,{headers:{"X-RapidAPI-Key":key,"X-RapidAPI-Host":"aerodatabox.p.rapidapi.com"}});
+  if(r.status===204||r.status===404)return[];
+  if(!r.ok)throw new Error(r.status===429?"Monthly lookup limit reached on your API plan.":r.status===401||r.status===403?"That API key was refused — check it in Lookup settings.":"The flight data service returned an error ("+r.status+").");
+  return norm(await r.json());
+}
+const liveBusy={},liveErr={},lastTry={};
+async function refreshLive(f,manual){if(EMBED||!f.num||liveBusy[f.id])return;liveBusy[f.id]=1;if(manual)render();
+  try{const list=await lookup(f.num,f.date),r=list.find(x=>x.from===f.from&&x.to===f.to);const g=S.flights.find(x=>x.id===f.id);if(!g)return;delete liveErr[f.id];
+    g.live=r?{status:r.status,depRev:r.depRev,arrRev:r.arrRev,at:Date.now()}:{none:1,at:Date.now()};if(r&&r.gate)g.gate=r.gate;if(r&&r.term)g.term=r.term;if(!r&&manual)liveErr[f.id]="No live data found for this flight yet.";delete liveBusy[f.id];save();return}
+  catch(e){liveErr[f.id]=e.message==="NOKEY"?(manual?"Live lookup isn't set up on this site — see Lookup settings when adding a flight.":""):e.message}
+  delete liveBusy[f.id];render()}
+let lRes=[],pend=null;
+function fillFrom(r){pend=r;[["fAir",r.airline],["fNum",r.num],["fDate",r.date],["fFrom",r.from],["fTo",r.to],["fDep",r.dep],["fArr",r.arr||""],["fTerm",r.term],["fGate",r.gate]].forEach(([i,v])=>$("#"+i).value=v||"");
+  $("#fIntl").checked=!!((r.fromCc&&r.fromCc!=="US")||(r.toCc&&r.toCc!=="US"))||!apOf(r.from).us||!apOf(r.to).us;
+  $("#lOut").textContent=`Found ${r.airline?r.airline+" ":""}${r.num}: ${r.from} → ${r.to}, departs ${r.dep}${r.status?" · "+r.status:""}. Check the details, then save.`}
+$("#lBtn").addEventListener("click",async()=>{const n=$("#lNum").value.replace(/\s+/g,"").toUpperCase(),d=$("#lDate").value,o=$("#lOut"),b=$("#lBtn");
+  if(!/^[A-Z0-9]{3,8}$/.test(n)||!d){o.textContent="Enter a flight number like DL1442 and the date.";return}
+  o.textContent="Searching…";b.disabled=true;
+  try{lRes=await lookup(n,d);if(!lRes.length)o.textContent="No flight with that number on that date. Check the number, or enter the details below.";
+    else if(lRes.length===1)fillFrom(lRes[0]);
+    else o.innerHTML="That flight number has more than one leg — pick yours: "+lRes.map((r,i)=>`<button type="button" class="link" data-leg="${i}">${esc(r.from)} → ${esc(r.to)} at ${esc(r.dep)}</button>`).join(" ")}
+  catch(e){o.textContent=e.message==="NOKEY"?"Flight lookup isn't set up on this site yet — open Lookup settings below, or fill in the details yourself.":e.message;if(e.message==="NOKEY")$("#lKey").open=true}
+  finally{b.disabled=false}});
+$("#lKeySave").addEventListener("click",()=>{const v=$("#lKeyIn").value.trim();try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch(e){}$("#lOut").textContent=v?"Key saved in this browser. Try Find flight again.":"Key removed."});
+
+/* ---------- modal ---------- */
+let editId=null;
+function openForm(f){editId=f?f.id:null;$("#mT").textContent=f?"Edit flight":"Add a flight";$("#fErr").textContent="";
+  const v=f||{date:todayIn(LTZ),dep:"",drive:45};
+  [["fAir","airline"],["fNum","num"],["fDate","date"],["fFrom","from"],["fTo","to"],["fDep","dep"],["fArr","arr"],["fTerm","term"],["fGate","gate"],["fSeat","seat"],["fDrive","drive"],["fPark","park"]].forEach(([i,k])=>$("#"+i).value=v[k]??"");
+  pend=null;$("#lNum").value=f?f.num||"":"";$("#lDate").value=v.date||"";$("#lOut").textContent="";$("#lKeyIn").value=getKey();
+  $("#fPre").checked=!!v.pre;$("#fBag").checked=!!v.bag;$("#fIntl").checked=!!v.intl;$("#ov").classList.add("on");$(f?"#fAir":"#lNum").focus()}
+function closeForm(){$("#ov").classList.remove("on")}
+$("#fForm").addEventListener("submit",e=>{e.preventDefault();
+  const g=i=>$("#"+i).value.trim(),from=g("fFrom").toUpperCase(),to=g("fTo").toUpperCase();
+  if(!/^[A-Z]{3,4}$/.test(from)||!/^[A-Z]{3,4}$/.test(to)){$("#fErr").textContent="Use 3-letter airport codes, like BOS or LHR.";return}
+  if(!g("fDate")||!g("fDep")){$("#fErr").textContent="Add the date and departure time.";return}
+  const f={id:editId||("f"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),airline:g("fAir"),num:g("fNum").toUpperCase(),date:g("fDate"),from,to,dep:g("fDep"),arr:g("fArr"),term:g("fTerm"),gate:g("fGate"),seat:g("fSeat"),drive:Math.max(0,+g("fDrive")||0),park:$("#fPark").value,pre:$("#fPre").checked,bag:$("#fBag").checked,intl:$("#fIntl").checked||!apOf(from).us||!apOf(to).us};
+  const old=S.flights.find(x=>x.id===f.id);
+  if(pend&&pend.from===from&&pend.to===to&&pend.date===f.date)Object.assign(f,{fromTz:pend.fromTz,toTz:pend.toTz,arrDate:pend.arr===f.arr?pend.arrDate:"",fromName:pend.fromName,toName:pend.toName});
+  else if(old&&old.from===from&&old.to===to)Object.assign(f,{fromTz:old.fromTz,toTz:old.toTz,fromName:old.fromName,toName:old.toName,arrDate:old.date===f.date&&old.arr===f.arr?old.arrDate:"",live:old.date===f.date&&old.dep===f.dep?old.live:undefined});
+  Object.keys(f).forEach(k=>f[k]===undefined&&delete f[k]);
+  const i=S.flights.findIndex(x=>x.id===f.id);if(i>=0)S.flights[i]=f;else S.flights.push(f);closeForm();save();
+});
+$("#ov").addEventListener("click",e=>{if(e.target.id==="ov")closeForm()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#ov").classList.contains("on"))closeForm()});
+
+/* ---------- Ask Claude ---------- */
+let samp=null;
+(async()=>{try{if(!window.claude)return;samp=await claude.use("sample");if(samp)$("#askBox").hidden=false}catch(e){}})();
+$("#askF").addEventListener("submit",async e=>{e.preventDefault();const q=$("#askQ").value.trim();if(!q||!samp)return;const out=$("#askOut"),btn=$("#askBtn");btn.disabled=true;out.innerHTML=`<p class="note">Looking up ${esc(q)}…</p>`;
+  try{const r=await samp.json(`You are a careful airport guide for a US traveler. Reply with ONLY a JSON object, no prose, with these string keys: code, name, city, country, terminals, groundTransport, security, arriveEarly, currency, plug, entry; and "tips": an array of up to 4 short strings. Keep each value under 40 words. If you are not sure the airport exists, set name to "Unknown". Airport asked about: ${JSON.stringify(q.slice(0,80))}`,{modelTier:"default"});
+    if(!r||typeof r!=="object"||r.name==="Unknown"){out.innerHTML=`<p>Couldn't identify that airport. Try its 3-letter code.</p>`;return}
+    const s=k=>esc(typeof r[k]==="string"?r[k]:"");
+    out.innerHTML=`<div class="card" style="background:var(--soft)"><h2>${s("name")} ${r.code?`(${s("code")})`:""}</h2><p class="note">${s("city")}${r.country?", "+s("country"):""}</p><div class="kv" style="margin-top:12px"><div><span>Terminals</span><b>${s("terminals")}</b></div><div><span>Into the city</span><b>${s("groundTransport")}</b></div><div><span>Security</span><b>${s("security")}</b></div><div><span>Arrive early by</span><b>${s("arriveEarly")}</b></div><div><span>Currency</span><b>${s("currency")}</b></div><div><span>Plug</span><b>${s("plug")}</b></div></div><p><b>Entry:</b> ${s("entry")}</p>${Array.isArray(r.tips)?`<ul class="rules">${r.tips.slice(0,4).map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}<p class="note">Written by Claude from general knowledge, not live data — double-check before you travel.</p></div>`;
+  }catch(err){out.innerHTML=err&&err.code==="not_granted"?"":`<p>${err&&err.code==="rate_limited"?"Too many lookups right now — try again in a minute.":"The lookup didn't work. Try again."}</p>`;if(err&&err.code==="not_granted")$("#askBox").hidden=true}
+  finally{btn.disabled=false}});
+
+/* ---------- events ---------- */
+let lastDel=null;
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-act],[data-edit],[data-del],[data-pick],[data-in],[data-sort],[data-lot],[data-rm],[data-ck],[data-undo],[data-leg],[data-live],[data-hist]");if(!t)return;
+  const d=t.dataset;
+  if(d.act==="add")openForm();else if(d.act==="close")closeForm();
+  else if(d.act==="ckReset"){delete S.checks[ckKey];save()}
+  else if(d.edit)openForm(S.flights.find(f=>f.id===d.edit));
+  else if(d.del){const i=S.flights.findIndex(f=>f.id===d.del);if(i<0)return;lastDel={f:S.flights[i],c:S.checks[d.del]};S.flights.splice(i,1);delete S.checks[d.del];save();const u=$("#undo");if(u)u.innerHTML=`Removed ${esc(lastDel.f.from)} → ${esc(lastDel.f.to)}. <button class="link" data-undo="1">Undo</button>`}
+  else if(d.undo&&lastDel){S.flights.push(lastDel.f);if(lastDel.c)S.checks[lastDel.f.id]=lastDel.c;lastDel=null;save()}
+  else if(d.pick){$("#usAp").value=d.pick;renderUS();scrollTo({top:0,behavior:"smooth"})}
+  else if(d.in){inSel=d.in;renderIntl();$("#inDetail").scrollIntoView({behavior:"smooth",block:"start"})}
+  else if(d.sort){usSort=usSort.k===d.sort?{k:d.sort,dir:-usSort.dir}:{k:d.sort,dir:d.sort==="code"?1:-1};renderUS()}
+  else if(d.lot){const n=sorted().find(x=>x.t.dep>Date.now());if(n){n.f.park=d.lot;save();t.textContent="Saved to flight"}}
+  else if(d.rm){setList(ckKey,getList(ckKey).filter(x=>x.id!==d.rm))}
+  else if(d.ck){ckKey=d.ck}
+  else if(d.hist){const[c,dt]=d.hist.split("|");if(ALL[c]&&ALL[c].us)$("#usAp").value=c;$("#usDate").value=dt}
+  else if(d.leg&&lRes[+d.leg])fillFrom(lRes[+d.leg]);
+  else if(d.live){const f=S.flights.find(x=>x.id===d.live);if(f){lastTry[f.id]=Date.now();refreshLive(f,true)}}
+});
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset.tick){const[k,id]=t.dataset.tick.split("|");setList(k,getList(k).map(x=>x.id===id?{...x,done:t.checked}:x))}});
+$("#ckAdd").addEventListener("submit",e=>{e.preventDefault();const v=$("#ckNew").value.trim();if(!v)return;setList(ckKey,[...getList(ckKey),{id:"u"+Date.now().toString(36),t:v,done:false}]);$("#ckNew").value=""});
+$("#ckFor").addEventListener("change",e=>{ckKey=e.target.value;renderCheck()});
+["usAp","usDate","usTime","usPre","usBag"].forEach(i=>$("#"+i).addEventListener("input",renderUS));$("#usFilter").addEventListener("input",renderUS);
+["inQ","inDate","inTime"].forEach(i=>$("#"+i).addEventListener("input",renderIntl));
+["pkAp","pkDate","pkTime","pkDays","pkSort","pkFull","pkClosed"].forEach(i=>$("#"+i).addEventListener("input",renderPark));
+
+/* ---------- routing + init ---------- */
+const EMBED=!!window.claude;if(EMBED){$$(".look,#lKey,#lOut").forEach(e=>e.hidden=true);const pp=$("#lKey").nextElementSibling;if(pp)pp.hidden=true}
+const VIEWS=["dashboard","airports","international","parking","checklist"];let view="dashboard";
+function render(){({dashboard:renderDash,airports:renderUS,international:renderIntl,parking:renderPark,checklist:renderCheck})[view]()}
+function route(){const v=location.hash.slice(1);view=VIEWS.includes(v)?v:"dashboard";$$(".view").forEach(s=>s.classList.toggle("on",s.id==="h-"+view||s.id==="v-"+view));$$("nav.tabs a").forEach(a=>{if(a.dataset.v===view)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});render()}
+const opt=a=>`<option value="${a.code}">${a.code} — ${esc(a.name)}</option>`;
+$("#usAp").innerHTML=US.map(opt).join("");$("#pkAp").innerHTML=US.map(opt).join("");$("#usAp").value="BOS";$("#pkAp").value="BOS";
+$("#codes").innerHTML=[...US,...INTL].map(a=>`<option value="${a.code}">${esc(a.name)}</option>`).join("");
+$("#fPark").innerHTML+=LOTS.map(l=>`<option value="${l.k}">${l.n}</option>`).join("");
+const np=parts(Date.now(),LTZ),rt=hhmm(np.h,np.mi<30?0:30);
+["usDate","pkDate","inDate"].forEach(i=>$("#"+i).value=np.ds);$("#usTime").value=rt;$("#pkTime").value="07:00";$("#inTime").value="10:00";
+addEventListener("hashchange",route);route();
+setInterval(()=>{if(view==="dashboard"&&!$("#ov").classList.contains("on"))renderDash()},30000);
+}
+</script>
+</body>
+</html>
